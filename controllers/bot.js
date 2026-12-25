@@ -5,81 +5,55 @@ require("dotenv").config();
 const token = process.env.TELEGRAM_API;
 const bot = new TelegramBot(token, { polling: true });
 
+// 1. Clean & Attractive Welcome Message (/start)
 bot.onText(/\/start/, (msg) => {
+  const firstName = msg.from.first_name || "User";
   const welcome = `
-🤖 *Welcome to InstaSaver Bot!*
-I can help you download Instagram content.
+👋 *Hello ${firstName}! Welcome to InstaDownloader Bot!* 🚀
 
-*Commands:*
-👤 \`/dp @username\` - Download profile picture
-📷 \`/stories @username\` - Download stories
-🔗 Just paste any Instagram link (Post/Reel)
+I can instantly download high-quality Instagram Reels, Videos, and Photos for you.
 
-_Note: Only works for public accounts._
+📌 *How to use:*
+Simply paste any public Instagram *Reel* or *Post* link here, and I will send the media right away!
+
+_⚠️ Note: Only works for public accounts._
   `;
   bot.sendMessage(msg.chat.id, welcome, { parse_mode: "Markdown" });
 });
 
-bot.onText(/\/dp (.*)/, async (msg, match) => {
-  const chatId = msg.chat.id;
-  const username = match[1].replace("@", "").trim();
-  bot.sendMessage(chatId, `⏳ Fetching DP for @${username}...`);
-
-  try {
-    const data = await instaScrapper.getProfileInfo(username);
-    const dp = data.profile_pic_url_hd || data.profile_pic_url;
-    if (dp) {
-      bot.sendPhoto(chatId, dp, {
-        caption: `✅ Profile Picture of @${username}`,
-      });
-    } else {
-      bot.sendMessage(chatId, "❌ Could not find profile picture.");
-    }
-  } catch (err) {
-    bot.sendMessage(chatId, `❌ Error: ${err.message}`);
-  }
-});
-
-bot.onText(/\/stories (.*)/, async (msg, match) => {
-  const chatId = msg.chat.id;
-  const username = match[1].replace("@", "").trim();
-  bot.sendMessage(chatId, `⏳ Fetching stories for @${username}...`);
-
-  try {
-    const stories = await instaScrapper.getStories(username);
-    if (stories.length > 0) {
-      for (const item of stories) {
-        const url = item.video_url || item.image_url || item.display_url;
-        if (item.is_video) bot.sendVideo(chatId, url);
-        else bot.sendPhoto(chatId, url);
-      }
-    } else {
-      bot.sendMessage(chatId, "📭 No active stories found.");
-    }
-  } catch (err) {
-    bot.sendMessage(chatId, `❌ Error: ${err.message}`);
-  }
-});
-
+// 2. Handle Instagram Post/Reel Links with Custom Caption
 bot.on("message", async (msg) => {
   if (msg.text && msg.text.includes("instagram.com/")) {
-    if (
-      msg.text === "/start" ||
-      msg.text.startsWith("/dp") ||
-      msg.text.startsWith("/stories")
-    )
-      return;
+    if (msg.text === "/start") return;
 
     const chatId = msg.chat.id;
-    bot.sendMessage(chatId, "⏳ Processing your link...");
+    const statusMsg = await bot.sendMessage(chatId, "⏳ Processing your link...");
+
+    const mediaCaption = `
+📥 *Downloaded via InstaDownloader Bot*
+
+👨‍💻 *Developer:* [Shivam Coder](https://shivamcoder-portfolio.netlify.app)
+🌐 *Hosted on:* [Botnoob](https://botnoob.new.tg/)
+    `;
 
     try {
       const medias = await instaScrapper.getPostMedia(msg.text);
       if (medias && medias.length > 0) {
         for (const media of medias) {
-          if (media.type === "video") bot.sendVideo(chatId, media.link);
-          else bot.sendPhoto(chatId, media.link);
+          if (media.type === "video") {
+            await bot.sendVideo(chatId, media.link, {
+              caption: mediaCaption,
+              parse_mode: "Markdown",
+            });
+          } else {
+            await bot.sendPhoto(chatId, media.link, {
+              caption: mediaCaption,
+              parse_mode: "Markdown",
+            });
+          }
         }
+        // Delete the "Processing..." message once sent
+        bot.deleteMessage(chatId, statusMsg.message_id).catch(() => {});
       } else {
         bot.sendMessage(chatId, "❌ Could not find media for this link.");
       }
